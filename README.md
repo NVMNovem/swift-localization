@@ -19,6 +19,7 @@ This is an independent project. It is not an official Swift package.
 | `.xcstrings` reader with non-destructive round trip | Implemented (host-side target) |
 | `SwiftLocalizationGenerator` and `SwiftLocalizationPlugin` | Implemented |
 | Tables of a module by name (`LocalizationTables.module`), built on first use | Implemented |
+| One language for a module, the key where it lacks a string, as on Apple's platforms | Implemented |
 | Finding a module's tables in the binary (`SwiftLocalizationDiscovery`) | Implemented for Mach-O and ELF |
 | Foundation and JavaScript `Intl` adapters (localized digits, grouping) | Planned |
 | `SwiftLocalizationCommandPlugin` (source discovery, catalog updates) | Planned |
@@ -93,6 +94,46 @@ tables.catalog(forTable: "In-App Purchases")    // LocalizationCatalog.inAppPurc
 A catalog is built when it is first asked for, so a module with many catalogs
 only pays for the ones it uses.
 
+### One language for a module
+
+Apple's platforms choose one language for a bundle and show the key where that
+language lacks a string. They do not look for that one string in another
+language of the user, and not in the source language either. A forgotten
+translation then shows wherever it is used. The same is here, in three steps
+that are each a pure function of their arguments:
+
+```swift
+let preferences: [LocaleIdentifier] = ["nl-BE", "fr"]   // from the platform, most wanted first
+
+tables.languages                                         // ["en", "fr", "nl", "nl-BE"]
+let preferred = tables.preferredLanguages(for: preferences)   // ["nl-BE", "nl"]
+
+let catalog = tables.catalog()!
+let language = catalog.language(for: preferred)          // "nl-BE", or "nl" for a table without nl-BE
+
+let resolver = LocalizationResolver(catalog: catalog)
+resolver.string(for: "Order", language: language, locale: "nl-BE")
+```
+
+- The first preference the module has a language for decides, where `nl-BE`
+  also stands for `nl`. Nothing in the user's list after it is used.
+- A table is shown in the first of those languages it has, as a `.strings`
+  file that exists in `nl.lproj` and not in `nl-BE.lproj` is. When it has
+  none of them, and when no preference matched the module, it is shown in its
+  source language.
+- `string(for:language:locale:)` looks at the localization for `language`
+  alone. A key without one is shown as its default value, formatted with its
+  arguments: `Text("\(5) new items")` without a French string shows
+  `5 new items` in French. `locale` is only what numbers are written for.
+
+The generated `LocalizationTables.module` lists the languages of the module,
+so choosing one builds no catalog. Keep the language you chose for a table;
+`catalog.language(for:)` walks the catalog.
+
+`string(for:locale:)` is the other way to look a string up, with a fallback
+for each string on its own, see below. Use it where a string in another
+language is better than a key.
+
 A framework that shows `Text("Hello")` has no value of the application to ask.
 For that the generated code leaves a record of each module in a section of the
 binary (`@section` and `@used`, SE-0492), and the product
@@ -122,7 +163,8 @@ registry.register(.module)
 
 ### Resolution rules
 
-- **Fallback** is by truncation only and is the same on every host:
+- **Fallback**, for `string(for:locale:)` and `resolve(_:locale:)`, is by
+  truncation only and is the same on every host:
   `zh-Hant-TW`, `zh-Hant`, `zh-TW`, `zh`; then each of the resolver's
   `fallbackLocales`; then the catalog's source language. The process locale is
   never consulted.
@@ -225,6 +267,20 @@ by the generator and is not part of the runtime product.
   `LocalizationTableRegistry.discovered` is empty there.
 - Embedded Swift support is checked by compiling the runtime only; no
   Embedded binary is linked or run by the test suite.
+
+## Not supported yet
+
+- `LocalizedStringResource` and `String(localized:)`: there is no type or
+  function of those names. `LocalizedResource` makes the same keys, and a
+  resolver is asked for the string.
+- Markdown in a string is not read; `*` and `_` are returned as written.
+- Tables of several shared libraries of one ELF program are not all found:
+  discovery reads the library it is linked into. Register the others in code.
+- WebAssembly and Windows binaries get no table records at all.
+- Numbers are not written for a locale without a platform adapter; a UI
+  framework brings its own `LocalizedNumberFormatter`.
+- Choosing a language applies truncation only: a user who prefers `pt` is not
+  shown `pt-BR`, and `zh-TW` does not find `zh-Hant`, as Apple's matching does.
 
 ## Migration
 
