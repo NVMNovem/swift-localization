@@ -13,6 +13,33 @@ public struct LocalizationCatalog: Hashable, Sendable {
         self.entries = entries
     }
 
+    /// The languages the catalog is written in: its source language and every
+    /// locale at least one key has a localization for, ordered by identifier.
+    ///
+    /// The entries are walked on every call; keep the result where it is
+    /// needed more than once.
+    public var languages: [LocaleIdentifier] {
+        var found: [LocaleIdentifier] = [sourceLanguage]
+        for entry in entries.values {
+            for locale in entry.localizations.keys where !found.contains(locale) {
+                found.append(locale)
+            }
+        }
+        return found.sorted { $0.identifier < $1.identifier }
+    }
+
+    /// The one language of the catalog to show to a user who prefers
+    /// `preferences`, most wanted first, as Apple's platforms choose one
+    /// localization for a bundle.
+    ///
+    /// It is the first of the preferences that the catalog has, where a
+    /// preference also stands for what is left of it by truncation: `nl-BE`
+    /// finds `nl` when the catalog has no `nl-BE`. Without any match it is
+    /// the source language.
+    public func language(for preferences: [LocaleIdentifier]) -> LocaleIdentifier {
+        LocaleIdentifier.firstMatch(of: preferences, in: languages) ?? sourceLanguage
+    }
+
     /// The localizations of one key.
     public struct Entry: Hashable, Sendable {
         public var localizations: [LocaleIdentifier: Localization]

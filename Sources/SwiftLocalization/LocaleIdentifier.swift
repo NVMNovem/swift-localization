@@ -152,6 +152,22 @@ public struct LocaleIdentifier: Hashable, Sendable {
         return chain
     }
 
+    /// The first of `available` that a user who prefers `preferences`, most
+    /// wanted first, is shown, or `nil` when none of the preferences matches.
+    ///
+    /// A preference matches itself and what is left of it by truncation, see
+    /// ``fallbackChain``. Nothing else is tried: `nl` does not find `nl-BE`.
+    public static func firstMatch(
+        of preferences: [LocaleIdentifier], in available: [LocaleIdentifier]
+    ) -> LocaleIdentifier? {
+        for preference in preferences {
+            for candidate in preference.fallbackChain where available.contains(candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     private static func isLetter(_ byte: UInt8) -> Bool {
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
     }

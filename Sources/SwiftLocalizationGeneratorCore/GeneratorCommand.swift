@@ -165,6 +165,7 @@ package struct GeneratorCommand: Equatable, Sendable {
     /// writes the result never leaves partial output behind.
     package func outputs(read: (String) throws -> String) throws(Failure) -> [Output] {
         var outputs: [Output] = []
+        var languages: [String] = []
         for (job, name) in zip(jobs, propertyNames) {
             let source: String
             do {
@@ -178,6 +179,7 @@ package struct GeneratorCommand: Equatable, Sendable {
                     propertyName: name, sourceFileName: Self.fileName(of: job.input), accessLevel: accessLevel
                 )
                 outputs.append(Output(path: job.output, contents: emitter.emit(catalog)))
+                languages += catalog.languages.map(\.identifier)
             } catch let error as XCStringsError {
                 // `path:line:column: error:` when the location is a source position.
                 let isPosition = error.location.split(separator: ":").count == 2
@@ -194,7 +196,8 @@ package struct GeneratorCommand: Equatable, Sendable {
                 moduleName: tables.moduleName,
                 tables: zip(jobs, propertyNames).map { job, name in
                     (SwiftTablesEmitter.tableName(forFileName: Self.fileName(of: job.input)), name)
-                }
+                },
+                languages: languages
             )
             outputs.append(Output(path: tables.output, contents: emitter.emit()))
         }

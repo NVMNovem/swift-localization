@@ -16,6 +16,10 @@ public struct LocalizationTables: Sendable {
     public let moduleName: String
     /// The names of the tables, in a stable order.
     public let tableNames: [String]
+    /// The languages the module is written in: every language one of its
+    /// tables has, ordered by identifier. Empty when whoever made the value
+    /// did not say; the generated `module` always does.
+    public let languages: [LocaleIdentifier]
     // A closure and not a dictionary of catalogs, so that asking for one
     // table does not build the others.
     private let load: @Sendable (String) -> LocalizationCatalog?
@@ -27,16 +31,40 @@ public struct LocalizationTables: Sendable {
     public init(
         moduleName: String,
         tableNames: [String],
+        languages: [LocaleIdentifier] = [],
         catalog: @escaping @Sendable (String) -> LocalizationCatalog?
     ) {
         self.moduleName = moduleName
         self.tableNames = tableNames
+        self.languages = languages
         self.load = catalog
     }
 
     /// The catalog of the table `name`, or `nil` when the module has none.
     public func catalog(forTable name: String = LocalizationTables.defaultTableName) -> LocalizationCatalog? {
         load(name)
+    }
+
+    /// The languages of the module to show to a user who prefers
+    /// `preferences`, most wanted first: what Apple's platforms call the
+    /// preferred localizations of a bundle.
+    ///
+    /// The first preference the module has a language for decides. The result
+    /// is that language and, after it, the less specific ones the module also
+    /// has: for a user who prefers `nl-BE`, then `fr`, a module written in
+    /// `en`, `fr`, `nl` and `nl-BE` answers `nl-BE`, `nl`. A table is shown in
+    /// the first of them it has, see ``LocalizationCatalog/language(for:)``.
+    ///
+    /// Empty when no preference matches, and then a table is shown in its
+    /// source language. When ``languages`` is empty the module's languages
+    /// are not known and the preferences are returned as they are.
+    public func preferredLanguages(for preferences: [LocaleIdentifier]) -> [LocaleIdentifier] {
+        guard !languages.isEmpty else { return preferences }
+        for preference in preferences {
+            let matches = preference.fallbackChain.filter { languages.contains($0) }
+            if !matches.isEmpty { return matches }
+        }
+        return []
     }
 }
 

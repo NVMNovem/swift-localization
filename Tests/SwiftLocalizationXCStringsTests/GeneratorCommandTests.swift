@@ -115,6 +115,10 @@ private let catalog = #"{"sourceLanguage":"en","strings":{"k":{"localizations":{
         let tables = outputs[3].contents
         #expect(tables.contains(#"moduleName: "My_App","#))
         #expect(tables.contains(#"tableNames: ["Localizable", "In-App Purchases", "default"]"#))
+        // The languages of all catalogs together, sorted, each once.
+        #expect(tables.contains(#"languages: ["en"]"#))
+        let emitter = SwiftTablesEmitter(moduleName: "M", tables: [], languages: ["nl", "en", "nl-BE", "nl", "fr", "en"])
+        #expect(emitter.emit().contains(#"languages: ["en", "fr", "nl", "nl-BE"]"#))
         #expect(tables.contains(#"case "Localizable": LocalizationCatalog.localizable"#))
         #expect(tables.contains(#"case "In-App Purchases": LocalizationCatalog.inAppPurchases"#))
         #expect(tables.contains(#"case "default": LocalizationCatalog.`default`"#))
