@@ -5,6 +5,11 @@ import PackageDescription
 
 let package = Package(
     name: "swift-localization",
+    // Only for the generator on a Mac. With a lower target the 6.4 toolchain links the
+    // back-deployment library of concurrency into it, and does so twice when a consumer
+    // cross-compiles with `--static-swift-stdlib`, as an Android build does: the host
+    // tool then fails to link with duplicate symbols.
+    platforms: [.macOS(.v13)],
     products: [
         .library(name: "SwiftLocalization", targets: ["SwiftLocalization"]),
         .library(name: "SwiftLocalizationDiscovery", targets: ["SwiftLocalizationDiscovery"]),
