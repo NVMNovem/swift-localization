@@ -218,6 +218,9 @@ by the generator and is not part of the runtime product.
   runtime correctness must not depend on it.
 - A resolver holds one catalog. `LocalizationTables` finds the catalog of a
   table; keeping a resolver per table is up to the caller.
+- On a Mac the package asks for macOS 13, so a package that depends on it must declare
+  `platforms: [.macOS(.v13)]` or later. The runtime does not need it; the generator does,
+  to link in a build that cross-compiles with `--static-swift-stdlib`.
 - WebAssembly and Windows binaries get no table records, so
   `LocalizationTableRegistry.discovered` is empty there.
 - Embedded Swift support is checked by compiling the runtime only; no
