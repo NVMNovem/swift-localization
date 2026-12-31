@@ -34,6 +34,11 @@ currently contains:
   product that reads the table records generated code leaves in a Mach-O or
   ELF binary. It needs C, which is why it is not part of the runtime target;
   it is not an Embedded target.
+- `SwiftLocalizationStrings`: a library product with `String(localized:)`
+  for the platforms whose Foundation lacks it, and the languages of the
+  process it answers in. It declares nothing on Apple's platforms, imports no
+  Foundation, depends on `SwiftLocalizationDiscovery`, and is not an Embedded
+  target.
 - `SwiftLocalizationXCStrings`: the `.xcstrings` frontend, an internal
   Foundation-free target used by the generator.
 - `SwiftLocalizationGeneratorCore` and `SwiftLocalizationGenerator`: the

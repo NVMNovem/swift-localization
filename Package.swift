@@ -13,6 +13,8 @@ let package = Package(
     products: [
         .library(name: "SwiftLocalization", targets: ["SwiftLocalization"]),
         .library(name: "SwiftLocalizationDiscovery", targets: ["SwiftLocalizationDiscovery"]),
+        // `String(localized:)` where Foundation does not have it.
+        .library(name: "SwiftLocalizationStrings", targets: ["SwiftLocalizationStrings"]),
         .plugin(name: "SwiftLocalizationPlugin", targets: ["SwiftLocalizationPlugin"]),
     ],
     targets: [
@@ -26,6 +28,14 @@ let package = Package(
         .target(
             name: "SwiftLocalizationDiscovery",
             dependencies: ["SwiftLocalization", "CSwiftLocalizationSections"]
+        ),
+
+        // `String(localized:)` for code without a view, and the languages of
+        // the process it is answered in. Separate from the runtime because
+        // it finds the tables in the binary and keeps state behind a lock.
+        .target(
+            name: "SwiftLocalizationStrings",
+            dependencies: ["SwiftLocalization", "SwiftLocalizationDiscovery"]
         ),
 
         // `.xcstrings` catalog frontend. Host-side only; not part of the runtime product.
@@ -53,6 +63,10 @@ let package = Package(
         .testTarget(
             name: "SwiftLocalizationDiscoveryTests",
             dependencies: ["SwiftLocalization", "SwiftLocalizationDiscovery"]
+        ),
+        .testTarget(
+            name: "SwiftLocalizationStringsTests",
+            dependencies: ["SwiftLocalization", "SwiftLocalizationStrings"]
         ),
         .testTarget(
             name: "SwiftLocalizationXCStringsTests",
