@@ -41,9 +41,13 @@ package struct GeneratorCommand: Equatable, Sendable {
         Usage: SwiftLocalizationGenerator <catalog.xcstrings> --output <file.swift>
                    [<catalog.xcstrings> --output <file.swift> ...]
                    [--name <property>] [--access-level internal|package|public]
+                   [--module <name> --tables-output <file.swift>]
 
         Catalogs generated together must have distinct accessor names.
         --name overrides the accessor and is only valid with a single catalog.
+        --module and --tables-output go together: they also generate
+        LocalizationTables.module, which finds each catalog by its table name
+        (the file name without its extension), for the module of that name.
         """
 
     /// The catalogs to convert, in command-line order.
@@ -51,6 +55,26 @@ package struct GeneratorCommand: Equatable, Sendable {
     /// The accessor name of each job.
     package var propertyNames: [String]
     package var accessLevel: String
+    /// The module the catalogs belong to and the file that gets its
+    /// `LocalizationTables.module`, when that was asked for.
+    package var tables: Tables?
+
+    package struct Tables: Equatable, Sendable {
+        package var moduleName: String
+        package var output: String
+
+        package init(moduleName: String, output: String) {
+            self.moduleName = moduleName
+            self.output = output
+        }
+    }
+
+    package init(jobs: [Job], propertyNames: [String], accessLevel: String, tables: Tables? = nil) {
+        self.jobs = jobs
+        self.propertyNames = propertyNames
+        self.accessLevel = accessLevel
+        self.tables = tables
+    }
 
     /// Parses and validates `arguments`, which exclude the executable name.
     ///
@@ -60,6 +84,8 @@ package struct GeneratorCommand: Equatable, Sendable {
         var pending: [(input: String, output: String?)] = []
         var explicitName: String?
         var accessLevel = "internal"
+        var moduleName: String?
+        var tablesOutput: String?
 
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
@@ -79,6 +105,16 @@ package struct GeneratorCommand: Equatable, Sendable {
                     throw Failure(message: "error: --access-level must be internal, package, or public\n" + usage)
                 }
                 accessLevel = level
+            case "--module":
+                guard let value = remaining.popFirst(), !value.isEmpty else {
+                    throw Failure(message: "error: --module requires a module name\n" + usage)
+                }
+                moduleName = value
+            case "--tables-output":
+                guard let value = remaining.popFirst() else {
+                    throw Failure(message: "error: --tables-output requires a file\n" + usage)
+                }
+                tablesOutput = value
             case "-h", "--help":
                 return .help
             default:
@@ -114,7 +150,13 @@ package struct GeneratorCommand: Equatable, Sendable {
                 throw Failure(message: "error: \(error)")
             }
         }
-        return .generate(GeneratorCommand(jobs: jobs, propertyNames: names, accessLevel: accessLevel))
+        var tables: Tables?
+        switch (moduleName, tablesOutput) {
+        case (let moduleName?, let output?): tables = Tables(moduleName: moduleName, output: output)
+        case (nil, nil): break
+        default: throw Failure(message: "error: --module and --tables-output must be used together\n" + usage)
+        }
+        return .generate(GeneratorCommand(jobs: jobs, propertyNames: names, accessLevel: accessLevel, tables: tables))
     }
 
     /// Converts every catalog, reading each input with `read`.
@@ -146,6 +188,15 @@ package struct GeneratorCommand: Equatable, Sendable {
             } catch {
                 throw Failure(message: "\(job.input): error: \(error)")
             }
+        }
+        if let tables {
+            let emitter = SwiftTablesEmitter(
+                moduleName: tables.moduleName,
+                tables: zip(jobs, propertyNames).map { job, name in
+                    (SwiftTablesEmitter.tableName(forFileName: Self.fileName(of: job.input)), name)
+                }
+            )
+            outputs.append(Output(path: tables.output, contents: emitter.emit()))
         }
         return outputs
     }

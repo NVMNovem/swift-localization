@@ -11,6 +11,15 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Distinct",
+            dependencies: [
+                "Feature",
+                .product(name: "SwiftLocalization", package: "swift-localization"),
+                .product(name: "SwiftLocalizationDiscovery", package: "swift-localization"),
+            ],
+            plugins: [.plugin(name: "SwiftLocalizationPlugin", package: "swift-localization")]
+        ),
+        .target(
+            name: "Feature",
             dependencies: [.product(name: "SwiftLocalization", package: "swift-localization")],
             plugins: [.plugin(name: "SwiftLocalizationPlugin", package: "swift-localization")]
         ),

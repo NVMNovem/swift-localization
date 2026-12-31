@@ -200,7 +200,7 @@ package struct SwiftCatalogEmitter: Sendable {
         return output + "\""
     }
 
-    private static let reservedWords: Set<String> = [
+    static let reservedWords: Set<String> = [
         "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit",
         "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if",
         "import", "in", "init", "inout", "internal", "is", "let", "nil", "operator", "private", "protocol",

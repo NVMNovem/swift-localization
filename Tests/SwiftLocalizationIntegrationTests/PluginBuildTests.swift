@@ -18,6 +18,14 @@ import Testing
         "Sources/Colliding/Sub/Foo Bar.xcstrings",
     ]
 
+    /// What the fixture prints about the modules it finds in its own binary.
+    /// Object formats without the records find none.
+    #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
+    static let discovered = "Distinct, Feature\nFeature Flags, Localizable\nHello from Feature\nAan\n"
+    #else
+    static let discovered = "\n"
+    #endif
+
     private func contents(of root: URL) throws -> [Data] {
         try Self.catalogs.map { try Data(contentsOf: root.appendingPathComponent($0)) }
     }
@@ -58,11 +66,19 @@ import Testing
         let distinct = try swiftPM("run", ["Distinct"])
         #expect(distinct.status == 0, "\(distinct.output)")
         #expect(
-            distinct.output.hasSuffix("Hello from Foo-Bar\n8 keys\nWinkelwagen\n3 elementy\n1 file in 3 folders\n"),
+            distinct.output.hasSuffix("Hello from Foo-Bar\n8 keys\nWinkelwagen\n3 elementy\n1 file in 3 folders\n"
+                    + "Distinct: Foo-Bar, Localizable\nsame catalog\nno such table\n"
+                    + Self.discovered
+            ),
             "\(distinct.output)"
         )
         let generated = try swiftFiles(in: scratch).filter { $0.hasSuffix("+LocalizationCatalog.swift") }
-        #expect(generated == ["Foo-Bar+LocalizationCatalog.swift", "Localizable+LocalizationCatalog.swift"])
+        #expect(generated == [
+            "Feature Flags+LocalizationCatalog.swift", "Foo-Bar+LocalizationCatalog.swift",
+            "Localizable+LocalizationCatalog.swift", "Localizable+LocalizationCatalog.swift",
+        ])
+        // One lookup per module that has catalogs.
+        #expect(try swiftFiles(in: scratch).filter { $0 == "LocalizationTables+Module.swift" }.count == 2)
 
         // Two catalogs with the same accessor: the plugin's command fails, so
         // no generated source exists for the compiler to reject.
