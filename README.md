@@ -18,6 +18,8 @@ This is an independent project. It is not an official Swift package.
 | Embedded Swift compatibility of the runtime | Implemented (compile-checked for `wasm32` Embedded) |
 | `.xcstrings` reader with non-destructive round trip | Implemented (host-side target) |
 | `SwiftLocalizationGenerator` and `SwiftLocalizationPlugin` | Implemented |
+| Tables of a module by name (`LocalizationTables.module`), built on first use | Implemented |
+| Finding a module's tables in the binary (`SwiftLocalizationDiscovery`) | Implemented for Mach-O and ELF |
 | Foundation and JavaScript `Intl` adapters (localized digits, grouping) | Planned |
 | `SwiftLocalizationCommandPlugin` (source discovery, catalog updates) | Planned |
 | Loading catalogs at run time instead of compiling them in | Planned |
@@ -73,6 +75,51 @@ A UI framework can build on this in its own repository, for example with a
 `Text(_ resource: LocalizedResource)` initializer. No UI integration lives
 here.
 
+### Tables
+
+Apple's APIs choose a catalog with `tableName:`, the name of a catalog file
+without its extension, and `Localizable` when none is given. For every target
+the plugin also generates `LocalizationTables.module`, which finds a catalog
+of that target by its table name:
+
+```swift
+let tables = LocalizationTables.module          // internal; every module has its own
+tables.moduleName                               // "App"
+tables.tableNames                               // ["In-App Purchases", "Localizable"]
+tables.catalog()                                // Localizable, or nil
+tables.catalog(forTable: "In-App Purchases")    // LocalizationCatalog.inAppPurchases
+```
+
+A catalog is built when it is first asked for, so a module with many catalogs
+only pays for the ones it uses.
+
+A framework that shows `Text("Hello")` has no value of the application to ask.
+For that the generated code leaves a record of each module in a section of the
+binary (`@section` and `@used`, SE-0492), and the product
+`SwiftLocalizationDiscovery` reads them:
+
+```swift
+import SwiftLocalizationDiscovery
+
+let registry = LocalizationTableRegistry.discovered
+registry.moduleNames                            // ["App", "Feature"]
+registry.tables(forModule: "App")?.catalog()    // Localizable of App
+```
+
+The application registers nothing. Which module is the application's, and so
+answers a lookup without a table or module, is for the framework to say; the
+registry is keyed by module name. Discovery is a product of its own because
+reading a section needs C: the runtime stays standard library only. Records
+exist for Mach-O and ELF. On Mach-O every loaded image is read; on ELF the
+image the product is linked into, which for an application built from
+statically linked packages is all of it. Elsewhere, and for a second shared
+library on ELF, register tables in code:
+
+```swift
+var registry = LocalizationTableRegistry()
+registry.register(.module)
+```
+
 ### Resolution rules
 
 - **Fallback** is by truncation only and is the same on every host:
@@ -124,7 +171,8 @@ true the runtime uses no protocol existentials (`any P`), no key paths, no
 - Errors are thrown with typed `throws(LocalizationError)`.
 
 What is verified is that the runtime target builds with the
-`swift-6.3.3-RELEASE_wasm-embedded` SDK. Linking and running an Embedded
+`swift-6.3.3-RELEASE_wasm-embedded` and `swift-6.4.4-RELEASE_wasm-embedded`
+SDKs. Linking and running an Embedded
 binary has not been tested here; an Embedded application that uses `String`
 keys also has to link the Unicode data tables, as any Embedded code that
 hashes or compares strings does.
@@ -168,18 +216,27 @@ by the generator and is not part of the runtime product.
   convention-based: Swift exposes no public compiler hook for third-party
   localization types, so a scanner can only recognize documented patterns, and
   runtime correctness must not depend on it.
-- A resolver holds one catalog; choosing a table is up to the caller.
+- A resolver holds one catalog. `LocalizationTables` finds the catalog of a
+  table; keeping a resolver per table is up to the caller.
+- WebAssembly and Windows binaries get no table records, so
+  `LocalizationTableRegistry.discovered` is empty there.
 - Embedded Swift support is checked by compiling the runtime only; no
   Embedded binary is linked or run by the test suite.
 
 ## Migration
 
 From Apple-only code: keep your `.xcstrings` files. Keys produced by
-`LocalizedResource` interpolation follow the conventions of the keys Xcode
-extracts for `String(localized:)` and `LocalizedStringResource` (there is no
-Darwin parity test yet), so
+`LocalizedResource` interpolation are the keys Foundation builds for
+`String(localized:)` and `LocalizedStringResource` (a Darwin-only test
+compares them for every integer width, `Double`, `Float`, `String`, a literal
+`%`, and `specifier:`), so
 `String(localized: "\(count) items")` becomes
 `resolver.string(for: "\(count) items", locale: locale)`.
+
+The resolved text differs in one way until a platform adapter exists:
+Foundation formats an interpolated number for the locale (`1,234,567 pieces`,
+`1.234.567 stuks`), and the default `VerbatimNumberFormatter` does not
+(`1234567 pieces`). Pass a `LocalizedNumberFormatter` to get the same.
 
 Toward a future official cross-platform API: `LocalizedResource` mirrors
 `LocalizedStringResource` (key, default value) and `LocalizationValue` mirrors

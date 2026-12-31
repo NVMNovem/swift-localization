@@ -30,6 +30,10 @@ currently contains:
 
 - `SwiftLocalization`: the runtime library product. Standard library only,
   and Embedded-compatible; see "Embedded Swift compatibility".
+- `SwiftLocalizationDiscovery` and `CSwiftLocalizationSections`: a library
+  product that reads the table records generated code leaves in a Mach-O or
+  ELF binary. It needs C, which is why it is not part of the runtime target;
+  it is not an Embedded target.
 - `SwiftLocalizationXCStrings`: the `.xcstrings` frontend, an internal
   Foundation-free target used by the generator.
 - `SwiftLocalizationGeneratorCore` and `SwiftLocalizationGenerator`: the
