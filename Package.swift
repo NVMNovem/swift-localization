@@ -5,13 +5,28 @@ import PackageDescription
 
 let package = Package(
     name: "swift-localization",
+    // Only for the generator on a Mac. With a lower target the 6.4 toolchain links the
+    // back-deployment library of concurrency into it, and does so twice when a consumer
+    // cross-compiles with `--static-swift-stdlib`, as an Android build does: the host
+    // tool then fails to link with duplicate symbols.
+    platforms: [.macOS(.v13)],
     products: [
         .library(name: "SwiftLocalization", targets: ["SwiftLocalization"]),
+        .library(name: "SwiftLocalizationDiscovery", targets: ["SwiftLocalizationDiscovery"]),
         .plugin(name: "SwiftLocalizationPlugin", targets: ["SwiftLocalizationPlugin"]),
     ],
     targets: [
         // Portable runtime: no Foundation, no JavaScriptKit.
         .target(name: "SwiftLocalization"),
+
+        // Finds the tables of the modules of a program in its binary. Separate
+        // from the runtime because reading a section needs C and an object
+        // format that has sections; the runtime stays standard library only.
+        .target(name: "CSwiftLocalizationSections"),
+        .target(
+            name: "SwiftLocalizationDiscovery",
+            dependencies: ["SwiftLocalization", "CSwiftLocalizationSections"]
+        ),
 
         // `.xcstrings` catalog frontend. Host-side only; not part of the runtime product.
         .target(name: "SwiftLocalizationXCStrings", dependencies: ["SwiftLocalization"]),
@@ -35,6 +50,10 @@ let package = Package(
         ),
 
         .testTarget(name: "SwiftLocalizationTests", dependencies: ["SwiftLocalization"]),
+        .testTarget(
+            name: "SwiftLocalizationDiscoveryTests",
+            dependencies: ["SwiftLocalization", "SwiftLocalizationDiscovery"]
+        ),
         .testTarget(
             name: "SwiftLocalizationXCStringsTests",
             dependencies: ["SwiftLocalization", "SwiftLocalizationXCStrings", "SwiftLocalizationGeneratorCore"]

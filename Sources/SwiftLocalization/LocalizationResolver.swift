@@ -51,7 +51,14 @@ public struct LocalizationError: Error, Hashable, Sendable {
 
 /// Resolves resources against a catalog for a locale.
 ///
-/// Lookup order is the requested locale's ``LocaleIdentifier/fallbackChain``,
+/// There are two ways to look a string up. ``string(for:language:locale:)``
+/// looks in one language, chosen once for the catalog, and shows the key when
+/// that language lacks the string: what Apple's platforms do, and what a UI
+/// framework wants. ``string(for:locale:)`` looks for each string on its own
+/// through a list of fallbacks, for callers that would rather show a string
+/// in another language than a key.
+///
+/// With fallbacks, lookup order is the requested locale's ``LocaleIdentifier/fallbackChain``,
 /// then the chain of each of ``fallbackLocales`` in order, then the chain of
 /// the catalog's source language. Plural categories are selected with the
 /// rules of the locale whose localization matched; numbers are formatted for
@@ -101,6 +108,30 @@ public struct LocalizationResolver: Sendable {
     /// the unformatted default value is returned.
     public func string(for resource: LocalizedResource, locale: LocaleIdentifier) -> String {
         if let resolved = try? resolve(resource, locale: locale) { return resolved }
+        return defaultString(for: resource, locale: locale)
+    }
+
+    /// Resolves `resource` in one language of the catalog, as Apple's
+    /// platforms do, falling back to its default value.
+    ///
+    /// Only the localization for `language` is looked at: not what is left of
+    /// it by truncation, not ``fallbackLocales`` and not the source language.
+    /// A key that has none is shown as its default value, formatted with its
+    /// arguments, so a string that was not translated shows wherever it is
+    /// used. Choose the language once for a catalog with
+    /// ``LocalizationCatalog/language(for:)``.
+    ///
+    /// - Parameter locale: The locale numbers are formatted for.
+    public func string(
+        for resource: LocalizedResource, language: LocaleIdentifier, locale: LocaleIdentifier
+    ) -> String {
+        if let resolved = try? resolve(resource, language: language, locale: locale) { return resolved }
+        return defaultString(for: resource, locale: locale)
+    }
+
+    /// The default value of `resource`, formatted with its arguments and the
+    /// source language's rules, or unformatted when that fails.
+    func defaultString(for resource: LocalizedResource, locale: LocaleIdentifier) -> String {
         let value = resource.defaultValue
         guard !value.arguments.isEmpty else { return value.key }
         let renderer = Renderer(
@@ -132,7 +163,34 @@ public struct LocalizationResolver: Sendable {
         guard let match else {
             throw LocalizationError(key: resource.key, locale: locale, reason: .missingLocale)
         }
+        return try render(resource, match.localization, language: match.locale, locale: locale)
+    }
 
+    /// Resolves `resource` from the catalog's localization for `language`
+    /// alone, or throws the reason it could not be resolved; see
+    /// ``string(for:language:locale:)``.
+    ///
+    /// ``LocalizationError/Reason/missingLocale`` here means that the key has
+    /// no localization for `language`. The error carries `language`.
+    public func resolve(
+        _ resource: LocalizedResource, language: LocaleIdentifier, locale: LocaleIdentifier
+    ) throws(LocalizationError) -> String {
+        guard let entry = catalog.entries[resource.key] else {
+            throw LocalizationError(key: resource.key, locale: language, reason: .missingKey)
+        }
+        guard let localization = entry.localizations[language] else {
+            throw LocalizationError(key: resource.key, locale: language, reason: .missingLocale)
+        }
+        return try render(resource, localization, language: language, locale: locale)
+    }
+
+    /// Formats one localization. `language` chooses the plural rules, `locale`
+    /// the way numbers are written.
+    private func render(
+        _ resource: LocalizedResource, _ localization: LocalizationCatalog.Localization,
+        language: LocaleIdentifier, locale: LocaleIdentifier
+    ) throws(LocalizationError) -> String {
+        let match = (locale: language, localization: localization)
         let arguments = resource.defaultValue.arguments
         let renderer = Renderer(
             resolver: self, key: resource.key, locale: locale, pluralLocale: match.locale,

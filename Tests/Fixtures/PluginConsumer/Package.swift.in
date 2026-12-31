@@ -7,10 +7,21 @@ import PackageDescription
 // the repository under test. It is not a package until then.
 let package = Package(
     name: "PluginConsumer",
+    // The package under test asks for macOS 13, so a package that uses it does too.
+    platforms: [.macOS(.v13)],
     dependencies: [.package(name: "swift-localization", path: "@SWIFT_LOCALIZATION_PATH@")],
     targets: [
         .executableTarget(
             name: "Distinct",
+            dependencies: [
+                "Feature",
+                .product(name: "SwiftLocalization", package: "swift-localization"),
+                .product(name: "SwiftLocalizationDiscovery", package: "swift-localization"),
+            ],
+            plugins: [.plugin(name: "SwiftLocalizationPlugin", package: "swift-localization")]
+        ),
+        .target(
+            name: "Feature",
             dependencies: [.product(name: "SwiftLocalization", package: "swift-localization")],
             plugins: [.plugin(name: "SwiftLocalizationPlugin", package: "swift-localization")]
         ),
