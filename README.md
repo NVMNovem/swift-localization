@@ -21,6 +21,7 @@ This is an independent project. It is not an official Swift package.
 | Tables of a module by name (`LocalizationTables.module`), built on first use | Implemented |
 | One language for a module, the key where it lacks a string, as on Apple's platforms | Implemented |
 | Finding a module's tables in the binary (`SwiftLocalizationDiscovery`) | Implemented for Mach-O and ELF |
+| `String(localized:)` where Foundation lacks it (`SwiftLocalizationStrings`) | Implemented; compiled and run for Android only. Windows and WebAssembly must set `LocalizedStrings.registry` in code |
 | Foundation and JavaScript `Intl` adapters (localized digits, grouping) | Planned |
 | `SwiftLocalizationCommandPlugin` (source discovery, catalog updates) | Planned |
 | Loading catalogs at run time instead of compiling them in | Planned |
@@ -161,6 +162,51 @@ var registry = LocalizationTableRegistry()
 registry.register(.module)
 ```
 
+### `String(localized:)` outside a view
+
+Foundation has `String(localized:)` on Apple's platforms only. The product
+`SwiftLocalizationStrings` declares it for the others, so that one line
+compiles everywhere, in a module that has no UI:
+
+```swift
+#if canImport(Darwin)
+import Foundation
+#else
+import SwiftLocalizationStrings
+#endif
+
+let title = String(localized: "Order")
+let stock = String(localized: "\(count) pieces", table: "Stock", bundle: .module, comment: "Pieces in stock")
+let named = String(localized: "order.title", defaultValue: "Your order")
+```
+
+A file may also import both on every platform: on Apple's the module adds
+nothing, and Foundation for Linux and Android does not have the API, so
+there is no ambiguity. The target needs the plugin for its catalogs, as any
+target with catalogs does.
+
+- **The module.** `bundle: .module` is the module the line is written in. The
+  initialiser reads it from a hidden `#fileID` parameter, so the type of
+  `bundle:` is a `LocalizationModule` and not a `Bundle`. Without `bundle:`
+  the string comes from `LocalizedStrings.mainModuleName`, the module of the
+  application, and from the calling module while nobody set that.
+- **The language.** `Locale.current` knows nothing useful on Android, so the
+  languages of the user are a value of the process:
+  `LocalizedStrings.languages`. A UI framework sets it when it starts and
+  when the user changes language; a program without one sets it itself.
+  Until then a string is in the source language of its catalog. One language
+  is chosen for a module, as described above.
+- **A missing string** gives the key, or the `defaultValue`, with its values.
+- **Numbers** are written with a point and without grouping until
+  `LocalizedStrings.setNumberFormatter` is given a formatter.
+- **When it is read.** The string is made when the line runs. A value kept in
+  a property stays in the language it was made in, on Apple's platforms too.
+- The state may be read and set from any thread; a lookup takes one lock to
+  find its table.
+
+On a Mac the initialiser is not compiled, so the tests of this package ask
+`LocalizedStrings.string(for:table:module:)`, which is all it calls.
+
 ### Resolution rules
 
 - **Fallback**, for `string(for:locale:)` and `resolve(_:locale:)`, is by
@@ -270,9 +316,11 @@ by the generator and is not part of the runtime product.
 
 ## Not supported yet
 
-- `LocalizedStringResource` and `String(localized:)`: there is no type or
-  function of those names. `LocalizedResource` makes the same keys, and a
-  resolver is asked for the string.
+- `LocalizedStringResource`: there is no type of that name.
+  `LocalizedResource` makes the same keys.
+- Of `String(localized:)`: the `locale:` and `options:` parameters, a
+  Foundation `Bundle` for `bundle:`, and a date, a `format:` or an
+  `AttributedString` inside an interpolation.
 - Markdown in a string is not read; `*` and `_` are returned as written.
 - Tables of several shared libraries of one ELF program are not all found:
   discovery reads the library it is linked into. Register the others in code.
